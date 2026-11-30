@@ -247,6 +247,37 @@ test("editor is accessible and keyboard operable", async ({ page }) => {
   await expect(page.getByRole("button", { name: "その他" })).toBeFocused();
 });
 
+test("the alt text of an image in the body can be fixed", async ({ page }) => {
+  await page.goto("posts/3");
+  const body = page.getByRole("textbox", { name: "本文" });
+  await body.click();
+  await page.getByRole("button", { name: "画像を入れる" }).click();
+  const upload = page.getByRole("dialog", { name: "画像を入れる" });
+  await upload.getByLabel("画像ファイル").setInputFiles({
+    name: "shop.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("png"),
+  });
+  await upload.getByLabel("画像の説明（代替テキスト）").fill("店内");
+  await upload.getByRole("button", { name: "アップロードして入れる" }).click();
+  await expect(upload).toBeHidden();
+
+  // The button appears only while an image is selected (as it is right after inserting).
+  const fix = page.getByRole("button", { name: "画像の説明を直す" });
+  await expect(fix).toBeVisible();
+  await body.locator("p").first().click();
+  await expect(fix).toBeHidden();
+  await body.getByRole("img", { name: "店内" }).click();
+  await fix.click();
+  const dialog = page.getByRole("dialog", { name: "画像の説明を直す" });
+  await expect(dialog.getByLabel("画像の説明（代替テキスト）")).toHaveValue("店内");
+  await expectAccessible(page);
+  await dialog.getByLabel("画像の説明（代替テキスト）").fill("店内の様子");
+  await dialog.getByRole("button", { name: "変更する" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(body.getByRole("img", { name: "店内の様子" })).toBeVisible();
+});
+
 test("on a phone, the editor's actions stay in a slim bottom bar", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("posts/3");

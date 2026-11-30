@@ -35,6 +35,7 @@ import {
   useState,
 } from "react";
 import { DESKTOP_QUERY } from "../theme";
+import { AltTextDialog } from "./AltTextDialog";
 import { LinkDialog } from "./LinkDialog";
 import { MediaDialog } from "./MediaDialog";
 import { RubyDialog } from "./RubyDialog";
@@ -168,7 +169,7 @@ const hintId = "pw-toolbar-hint";
 export function Toolbar({ editor }: { editor: Editor }) {
   const roving = useRovingFocus();
   const desktop = useMediaQuery(DESKTOP_QUERY, true, { getInitialValueInEffect: false });
-  const [dialog, setDialog] = useState<"link" | "ruby" | "image" | null>(null);
+  const [dialog, setDialog] = useState<"link" | "ruby" | "image" | "alt" | null>(null);
 
   const s = useEditorState({
     editor,
@@ -188,6 +189,7 @@ export function Toolbar({ editor }: { editor: Editor }) {
       orderedList: e.isActive("orderedList"),
       blockquote: e.isActive("blockquote"),
       table: e.isActive("table"),
+      image: e.isActive("image"),
       emptySelection: e.state.selection.empty,
       canUndo: e.can().undo(),
       canRedo: e.can().redo(),
@@ -322,6 +324,18 @@ export function Toolbar({ editor }: { editor: Editor }) {
       ].map((t, i) => ({ ...t, text: t.label, group: i === 0 }))
     : [];
 
+  const imageItems: Item[] = s.image
+    ? [
+        {
+          key: "alt",
+          label: "画像の説明を直す",
+          text: "画像の説明を直す",
+          group: true,
+          onClick: () => setDialog("alt"),
+        },
+      ]
+    : [];
+
   const renderButtons = (list: Item[]) =>
     list.map(({ key, group, phone: _, ...props }) => (
       <span key={key} className={classes.item}>
@@ -331,7 +345,9 @@ export function Toolbar({ editor }: { editor: Editor }) {
     ));
 
   // On phones only the everyday items stay in the bar; the rest are behind 「ほか」.
-  const shown = desktop ? [...items, ...tableItems, ...history] : items.filter((i) => i.phone);
+  const shown = desktop
+    ? [...items, ...imageItems, ...tableItems, ...history]
+    : items.filter((i) => i.phone);
   const more = desktop ? [] : [...items.filter((i) => !i.phone), ...history];
 
   return (
@@ -382,11 +398,12 @@ export function Toolbar({ editor }: { editor: Editor }) {
             </Menu.Dropdown>
           </Menu>
         )}
-        {!desktop && renderButtons(tableItems)}
+        {!desktop && renderButtons([...imageItems, ...tableItems])}
       </div>
       <LinkDialog editor={editor} open={dialog === "link"} onClose={closeDialog} />
       <RubyDialog editor={editor} open={dialog === "ruby"} onClose={closeDialog} />
       <MediaDialog editor={editor} open={dialog === "image"} onClose={closeDialog} />
+      <AltTextDialog editor={editor} open={dialog === "alt"} onClose={closeDialog} />
     </>
   );
 }

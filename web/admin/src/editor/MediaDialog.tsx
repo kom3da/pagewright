@@ -28,7 +28,7 @@ type Props = { editor: Editor; open: boolean; onClose: () => void };
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const ACCEPT = ["image/jpeg", "image/png", "image/gif", "image/webp"];
-const altHint =
+export const altHint =
   "画像の内容を短く説明してください。目の不自由な方の読み上げソフトや、画像が表示されないときに使われます。例：会社の外観";
 
 export function MediaDialog({ editor, open, onClose }: Props) {

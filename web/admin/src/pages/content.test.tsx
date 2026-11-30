@@ -1060,6 +1060,39 @@ describe("images", () => {
     await user.keyboard("{Escape}");
   });
 
+  it("fixes the alt text of an image in the body", async () => {
+    // The image starts the body, so the editor opens with it selected (clicks do not
+    // select nodes in jsdom; the E2E test clicks it).
+    db.contents
+      .find((c) => c.id === 1)
+      ?.revision.body.content?.unshift({
+        type: "image",
+        attrs: { src: shopImage.url, alt: "店内", mediaId: 50 },
+      });
+    const requests = recordRequests();
+    const { user } = await openEditor();
+    await user.click(screen.getByRole("button", { name: "画像の説明を直す" }));
+    const dialog = await screen.findByRole("dialog", { name: "画像の説明を直す" });
+    const alt = within(dialog).getByLabelText(/画像の説明/);
+    expect(alt).toHaveValue("店内");
+    await user.clear(alt);
+    await user.click(within(dialog).getByRole("button", { name: "変更する" }));
+    expect(alt).toHaveAccessibleDescription(/代替テキスト）を入力してください/);
+
+    await user.type(alt, "  店内の様子  ");
+    await user.click(within(dialog).getByRole("button", { name: "変更する" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("img", { name: "店内の様子" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "下書き保存" }));
+    await screen.findByText("下書きを保存しました。");
+    const put = requests.find((r) => r.method === "PUT")?.body as { body: { content: unknown[] } };
+    expect(put.body.content[0]).toEqual({
+      type: "image",
+      attrs: { src: shopImage.url, alt: "店内の様子", mediaId: 50 },
+    });
+  });
+
   it("picks an uploaded image from the library", async () => {
     db.media.push({
       id: 50,
