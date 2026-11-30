@@ -805,6 +805,39 @@ describe("publication date", () => {
     expect(db.contents.find((c) => c.id === 3)?.pendingSettings).toBe(false);
   });
 
+  it("discards saved changes of a published page and goes back to what is live", async () => {
+    const { user } = await openEditor("/pages/4");
+    await user.click(screen.getByRole("button", { name: "その他" }));
+    expect(
+      screen.queryByRole("menuitem", { name: "変更を捨てて公開中の内容に戻す" }),
+    ).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    const title = screen.getByLabelText("タイトル");
+    await user.clear(title);
+    await user.type(title, "会社案内");
+    const slug = screen.getByLabelText("ページのURL（英数字）");
+    await user.clear(slug);
+    await user.type(slug, "about");
+    await user.click(screen.getByRole("button", { name: "保存（まだ公開しない）" }));
+    await screen.findByText(/^保存しました。/);
+    expect(db.contents.find((c) => c.id === 4)?.hasUnpublishedChanges).toBe(true);
+
+    await chooseMore(user, "変更を捨てて公開中の内容に戻す");
+    const dialog = await screen.findByRole("alertdialog", { name: "公開中の内容に戻しますか？" });
+    await user.click(within(dialog).getByRole("button", { name: "変更を捨てる" }));
+    expect(await screen.findByText("公開中の内容に戻しました。")).toBeInTheDocument();
+    expect(title).toHaveValue("会社概要");
+    expect(slug).toHaveValue("company");
+    expect(screen.queryByText("保存していない変更があります")).not.toBeInTheDocument();
+    expect(db.contents.find((c) => c.id === 4)).toMatchObject({
+      title: "会社概要",
+      slug: "company",
+      hasUnpublishedChanges: false,
+      pendingSettings: false,
+    });
+  });
+
   it("does not send publishedAt when it was not changed", async () => {
     const requests = recordRequests();
     const { user } = await openEditor("/posts/3");

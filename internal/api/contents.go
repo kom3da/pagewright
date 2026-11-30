@@ -754,6 +754,60 @@ func (s *Server) schedule(w http.ResponseWriter, r *http.Request, sess *session)
 	return nil
 }
 
+// discardChanges brings a live content back to what is on the site: the
+// live revision is copied to a new latest one (so the discarded revision
+// stays in the history) that then counts as the live one, and the settings
+// and schedule waiting to go out are dropped. The site itself does not
+// change.
+func (s *Server) discardChanges(w http.ResponseWriter, r *http.Request, sess *session) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	var d contentDetail
+	err = s.DB.InTenant(ctx, func(q *dbgen.Queries) error {
+		if _, err := q.LockContent(ctx, id); err != nil {
+			return err
+		}
+		c, err := q.GetContent(ctx, id)
+		if err != nil {
+			return err
+		}
+		if c.PublishedRevisionID == nil {
+			return invalid("not_published", "公開していないため、戻す先の内容がありません。")
+		}
+		latest, err := q.GetLatestRevision(ctx, id)
+		if err != nil {
+			return err
+		}
+		if latest.ID != *c.PublishedRevisionID {
+			// The copy is the same as what is live, so it can be the live
+			// revision without rebuilding the site.
+			rev, err := q.CopyRevision(ctx, dbgen.CopyRevisionParams{CreatedBy: &sess.userID, RevisionID: *c.PublishedRevisionID})
+			if err != nil {
+				return err
+			}
+			if _, err := q.PublishRevision(ctx, dbgen.PublishRevisionParams{ContentID: id, RevisionID: &rev.ID}); err != nil {
+				return err
+			}
+		}
+		if err := q.SetPendingSettings(ctx, dbgen.SetPendingSettingsParams{ID: id}); err != nil {
+			return err
+		}
+		if _, err := q.ScheduleRevision(ctx, dbgen.ScheduleRevisionParams{ContentID: id}); err != nil {
+			return err
+		}
+		d, err = loadDetail(ctx, q, id)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, d)
+	return nil
+}
+
 func (s *Server) unschedule(w http.ResponseWriter, r *http.Request, _ *session) error {
 	id, err := pathID(r)
 	if err != nil {

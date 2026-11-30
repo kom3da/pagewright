@@ -96,6 +96,36 @@ func (q *Queries) ContentAncestry(ctx context.Context, id int64) ([]ContentAnces
 	return items, nil
 }
 
+const copyRevision = `-- name: CopyRevision :one
+INSERT INTO content_revisions (content_id, title, body, body_schema_version, fields, created_by)
+SELECT r.content_id, r.title, r.body, r.body_schema_version, r.fields, $1
+FROM content_revisions r WHERE r.id = $2
+RETURNING tenant_id, id, content_id, title, body, body_schema_version, fields, created_by, created_at
+`
+
+type CopyRevisionParams struct {
+	CreatedBy  *uuid.UUID
+	RevisionID int64
+}
+
+// Saves a copy of a revision as the content's latest one.
+func (q *Queries) CopyRevision(ctx context.Context, arg CopyRevisionParams) (ContentRevision, error) {
+	row := q.db.QueryRow(ctx, copyRevision, arg.CreatedBy, arg.RevisionID)
+	var i ContentRevision
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ContentID,
+		&i.Title,
+		&i.Body,
+		&i.BodySchemaVersion,
+		&i.Fields,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const countContents = `-- name: CountContents :many
 SELECT c.type,
   count(*) FILTER (WHERE c.published_revision_id IS NULL AND c.scheduled_revision_id IS NULL)::bigint AS draft,

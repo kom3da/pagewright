@@ -22,6 +22,7 @@ import {
   ExternalLink as ExternalLinkIcon,
   EyeOff,
   Link2,
+  RotateCcw,
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
@@ -145,6 +146,7 @@ type Busy =
   | "save"
   | "publish"
   | "unpublish"
+  | "discard"
   | "schedule"
   | "unschedule"
   | "delete"
@@ -486,6 +488,22 @@ function EditorForm({ content: initial }: { content: ContentDetail }) {
     setTimeout(focusMoreButton);
   };
 
+  const discardChanges = async () => {
+    const ok = await confirm({
+      title: "公開中の内容に戻しますか？",
+      message: `保存していない変更と、まだ公開していない変更（タイトル・本文・公開日・URL・カテゴリなど）を捨てて、公開サイトに出ている内容に戻します。${content.scheduledAt ? `${formatJapanDateTime(content.scheduledAt)}の更新の予約も取り消されます。` : ""}捨てた変更は元に戻せません。`,
+      confirmLabel: "変更を捨てる",
+      danger: true,
+    });
+    setTimeout(focusMoreButton);
+    if (!ok) return;
+    await run("discard", async () => {
+      showSaved(await api.discardChanges(id));
+      notify("公開中の内容に戻しました。");
+    });
+    setTimeout(focusMoreButton);
+  };
+
   const remove = async () => {
     const ok = await confirm({
       title: `この${label}を削除しますか？`,
@@ -522,19 +540,21 @@ function EditorForm({ content: initial }: { content: ContentDetail }) {
 
   // Edit conflict: either discard local edits and load the latest revision, or save the
   // local edits on top of it.
+  /** Replaces what is being edited (unsaved edits included) with `detail`. */
+  const showSaved = (detail: ContentDetail) => {
+    baseRevisionId.current = detail.revision.id;
+    setTitle(detail.revision.title);
+    setSavedTitle(detail.revision.title);
+    setTitleError(undefined);
+    editor.commands.setContent(editorContent(detail.revision.body) ?? "", { emitUpdate: false });
+    setBodyDirty(false);
+    form.reset(settingsFrom(detail));
+    update(detail);
+  };
+
   const loadLatest = () =>
     run("save", async () => {
-      const latest = await api.getContent(id);
-      baseRevisionId.current = latest.revision.id;
-      setTitle(latest.revision.title);
-      setSavedTitle(latest.revision.title);
-      setTitleError(undefined);
-      editor.commands.setContent(editorContent(latest.revision.body) ?? "", {
-        emitUpdate: false,
-      });
-      setBodyDirty(false);
-      form.reset(settingsFrom(latest));
-      update(latest);
+      showSaved(await api.getContent(id));
       setConflict(false);
       notify("最新の内容を読み込みました。");
     });
@@ -655,6 +675,14 @@ function EditorForm({ content: initial }: { content: ContentDetail }) {
                     onClick={goToSettings}
                   >
                     公開日・URL・カテゴリなどの設定へ移動
+                  </Menu.Item>
+                )}
+                {isPublic && (content.hasUnpublishedChanges || dirty) && (
+                  <Menu.Item
+                    leftSection={<RotateCcw aria-hidden="true" size={16} />}
+                    onClick={discardChanges}
+                  >
+                    変更を捨てて公開中の内容に戻す
                   </Menu.Item>
                 )}
                 {isPublic && (

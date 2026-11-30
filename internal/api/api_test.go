@@ -769,6 +769,7 @@ func TestTenantIsolation(t *testing.T) {
 		{http.MethodPatch, fmt.Sprintf("/api/contents/%d", bPost.ID), map[string]any{"slug": "hijack"}},
 		{http.MethodPost, fmt.Sprintf("/api/contents/%d/publish", bPost.ID), nil},
 		{http.MethodPost, fmt.Sprintf("/api/contents/%d/unpublish", bPost.ID), nil},
+		{http.MethodPost, fmt.Sprintf("/api/contents/%d/discard-changes", bPost.ID), nil},
 		{http.MethodPost, fmt.Sprintf("/api/contents/%d/schedule", bPost.ID), map[string]any{"publishAt": time.Now().Add(time.Hour)}},
 		{http.MethodDelete, fmt.Sprintf("/api/contents/%d/schedule", bPost.ID), nil},
 		{http.MethodDelete, fmt.Sprintf("/api/contents/%d", bPost.ID), nil},
@@ -1969,5 +1970,42 @@ func TestDeleteUntouchedContent(t *testing.T) {
 	discard(alice, bPost.ID)
 	if !exists(bob, bPost.ID) {
 		t.Error("A deleted B's untouched content")
+	}
+}
+
+// TestDiscardChanges brings a live content back to what is on the site.
+func TestDiscardChanges(t *testing.T) {
+	e := newEnv(t)
+	alice := e.login("alice@example.com")
+	path := func(d detail) string { return fmt.Sprintf("/api/contents/%d/discard-changes", d.ID) }
+
+	draft := alice.newContent("post", "下書き", false)
+	if got, code := alice.errorCode(http.MethodPost, path(draft), nil); got != http.StatusUnprocessableEntity || code != "not_published" {
+		t.Errorf("discard on a draft = %d %s, want 422 not_published", got, code)
+	}
+
+	live := alice.newContent("post", "公開中", true)
+	publishedRev := live.Revision.ID
+	var d detail
+	alice.mustDo(http.MethodPut, fmt.Sprintf("/api/contents/%d/draft", live.ID), map[string]any{"title": "書き直し", "body": json.RawMessage(paragraph)}, &d, http.StatusOK)
+	alice.mustDo(http.MethodPatch, fmt.Sprintf("/api/contents/%d", live.ID), map[string]any{"slug": "renamed"}, &d, http.StatusOK)
+	alice.mustDo(http.MethodPost, fmt.Sprintf("/api/contents/%d/schedule", live.ID), map[string]any{"publishAt": time.Now().Add(time.Hour)}, &d, http.StatusOK)
+	if !d.HasUnpublishedChanges || !d.PendingSettings || d.ScheduledAt == nil {
+		t.Fatalf("before discarding = %+v, want changes, pending settings and a schedule", d)
+	}
+
+	alice.mustDo(http.MethodPost, path(live), nil, &d, http.StatusOK)
+	if d.Revision.Title != "公開中" || d.Revision.ID == publishedRev || d.Slug != nil {
+		t.Errorf("after discarding: title %q, revision %d (live %d), slug %v; want the live title as a new revision and no slug", d.Revision.Title, d.Revision.ID, publishedRev, d.Slug)
+	}
+	if d.Status != "published" || d.HasUnpublishedChanges || d.PendingSettings || d.ScheduledAt != nil {
+		t.Errorf("after discarding = %+v, want published without changes, pending settings or schedule", d)
+	}
+
+	// Nothing to discard: no new revision.
+	rev := d.Revision.ID
+	alice.mustDo(http.MethodPost, path(live), nil, &d, http.StatusOK)
+	if d.Revision.ID != rev {
+		t.Errorf("discarding again made revision %d, want to keep %d", d.Revision.ID, rev)
 	}
 }

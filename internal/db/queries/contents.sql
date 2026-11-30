@@ -136,6 +136,13 @@ INSERT INTO content_revisions (content_id, title, body, body_schema_version, fie
 VALUES (@content_id, @title, @body, @body_schema_version, @fields, @created_by)
 RETURNING *;
 
+-- name: CopyRevision :one
+-- Saves a copy of a revision as the content's latest one.
+INSERT INTO content_revisions (content_id, title, body, body_schema_version, fields, created_by)
+SELECT r.content_id, r.title, r.body, r.body_schema_version, r.fields, @created_by
+FROM content_revisions r WHERE r.id = @revision_id
+RETURNING *;
+
 -- name: GetLatestRevision :one
 SELECT * FROM content_revisions WHERE content_id = $1 ORDER BY id DESC LIMIT 1;
 

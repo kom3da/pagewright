@@ -145,6 +145,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("PATCH /api/contents/{id}", s.site(s.patchContent))
 	mux.Handle("POST /api/contents/{id}/publish", s.site(s.publish))
 	mux.Handle("POST /api/contents/{id}/unpublish", s.site(s.unpublish))
+	mux.Handle("POST /api/contents/{id}/discard-changes", s.site(s.discardChanges))
 	mux.Handle("POST /api/contents/{id}/schedule", s.site(s.schedule))
 	mux.Handle("DELETE /api/contents/{id}/schedule", s.site(s.unschedule))
 	mux.Handle("POST /api/contents/{id}/preview-links", s.site(s.createPreviewLink))

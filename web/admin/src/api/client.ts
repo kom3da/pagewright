@@ -205,6 +205,8 @@ export const api = {
   publish: (id: number, baseRevisionId?: number) =>
     post<ContentDetail>(`/contents/${id}/publish`, baseRevisionId ? { baseRevisionId } : undefined),
   unpublish: (id: number) => post<ContentDetail>(`/contents/${id}/unpublish`),
+  /** Back to what is live: drops saved changes, pending settings and the schedule. */
+  discardChanges: (id: number) => post<ContentDetail>(`/contents/${id}/discard-changes`),
   schedule: (id: number, publishAt: string, baseRevisionId?: number) =>
     post<ContentDetail>(`/contents/${id}/schedule`, { publishAt, baseRevisionId }),
   unschedule: (id: number) => request<ContentDetail>("DELETE", `/contents/${id}/schedule`),

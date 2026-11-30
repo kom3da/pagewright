@@ -48,6 +48,8 @@ type Db = {
   nextId: number;
   /** Live settings of contents whose saved settings wait for publishing, by content id. */
   liveSettings: Record<number, LiveSettings>;
+  /** Live revisions kept when a save replaces them, for discarding changes. */
+  liveRevisions: Record<number, ContentDetail["revision"]>;
 };
 
 type LiveSettings = Pick<
@@ -293,6 +295,7 @@ export function seedDb(overrides: Partial<Db> = {}): Db {
     ],
     nextId: 100,
     liveSettings: {},
+    liveRevisions: {},
     ...overrides,
   };
 }
@@ -985,6 +988,7 @@ export const handlers = [
       baseRevisionId?: number;
     };
     if (staleBase(c, input.baseRevisionId)) return editConflict();
+    if (c.publishedRevisionId === c.revision.id) db.liveRevisions[c.id] = c.revision;
     c.revision = {
       id: c.revision.id + 1,
       title: input.title,
@@ -1072,6 +1076,28 @@ export const handlers = [
     Object.assign(c, { publishedRevisionId: null, scheduledAt: null, scheduledRevisionId: null });
     refresh(c);
     db.builds++;
+    return HttpResponse.json(c);
+  }),
+
+  http.post("/api/contents/:id/discard-changes", ({ request, params }) => {
+    const denied = guard(request);
+    if (denied) return denied;
+    const c = findContent(params.id);
+    if (!c) return error(404, "not_found", "見つかりません。");
+    if (!c.publishedRevisionId) {
+      return error(422, "not_published", "公開していないため、戻す先の内容がありません。");
+    }
+    // Like the server: a copy of the live revision becomes the latest and the live one.
+    if (c.revision.id !== c.publishedRevisionId) {
+      // Seed data has no live revision of its own: the latest stands in.
+      const live = db.liveRevisions[c.id] ?? c.revision;
+      c.revision = { ...live, id: c.revision.id + 1, createdAt: now() };
+      c.title = c.revision.title;
+      c.publishedRevisionId = c.revision.id;
+    }
+    Object.assign(c, db.liveSettings[c.id], { scheduledAt: null, scheduledRevisionId: null });
+    delete db.liveSettings[c.id];
+    refresh(c);
     return HttpResponse.json(c);
   }),
 
