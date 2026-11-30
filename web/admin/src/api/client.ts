@@ -197,6 +197,8 @@ export const api = {
   contentCounts: () => get<Record<ContentType, ContentCounts>>("/contents/counts"),
   createContent: (type: ContentType) => post<ContentDetail>("/contents", { type }),
   getContent: (id: number) => get<ContentDetail>(`/contents/${id}`),
+  /** Deletes the content only if nobody has worked on it since it was created. */
+  discardUntouchedContent: (id: number) => del(`/contents/${id}?untouched=1`),
   saveDraft: (id: number, input: DraftInput) => put<ContentDetail>(`/contents/${id}/draft`, input),
   patchContent: (id: number, input: ContentPatch) => patch<ContentDetail>(`/contents/${id}`, input),
   /** `baseRevisionId`: the revision the editor shows; another one is 409 edit_conflict. */

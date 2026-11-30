@@ -289,6 +289,32 @@ func (q *Queries) DeleteRevision(ctx context.Context, id int64) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const deleteUntouchedContent = `-- name: DeleteUntouchedContent :execrows
+DELETE FROM contents c
+WHERE c.id = $1 AND c.updated_at = c.created_at
+  AND c.published_revision_id IS NULL AND c.scheduled_revision_id IS NULL
+  AND c.published_at IS NULL AND c.slug IS NULL AND c.parent_id IS NULL
+  AND c.source_format IS NULL
+  AND (SELECT count(*) FROM content_revisions r WHERE r.content_id = c.id) = 1
+  AND NOT EXISTS (SELECT 1 FROM content_categories x WHERE x.content_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM content_tags x WHERE x.content_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM contents x WHERE x.parent_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM menu_items x WHERE x.content_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM preview_links x WHERE x.content_id = c.id)
+`
+
+// Deletes a content nobody has worked on since it was created: only the
+// revision made on creation, never published or scheduled, no settings, and
+// nothing pointing at it. Every change bumps updated_at, which DELETE
+// rechecks on the latest row if a save commits while it waits for the lock.
+func (q *Queries) DeleteUntouchedContent(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUntouchedContent, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getContent = `-- name: GetContent :one
 SELECT tenant_id, id, number, type, slug, parent_id, author_id, published_revision_id, scheduled_revision_id, scheduled_at, published_at, source_format, source_body, created_at, updated_at, pending_settings FROM contents WHERE id = $1
 `

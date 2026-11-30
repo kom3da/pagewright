@@ -652,6 +652,20 @@ func (s *Server) deleteContent(w http.ResponseWriter, r *http.Request, sess *ses
 		return err
 	}
 	ctx := r.Context()
+	// ?untouched=1: the editor leaving a content it created and nobody worked
+	// on. It is deleted only if so (and it was never on the site, so nothing to
+	// rebuild); otherwise nothing happens.
+	if r.URL.Query().Get("untouched") == "1" {
+		err = s.DB.InTenant(ctx, func(q *dbgen.Queries) error {
+			_, err := q.DeleteUntouchedContent(ctx, id)
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}
 	err = s.DB.InTenantTx(ctx, func(tx pgx.Tx, q *dbgen.Queries) error {
 		children, err := q.ListChildContentIDs(ctx, &id)
 		if err != nil {

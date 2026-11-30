@@ -110,6 +110,33 @@ describe("content list", () => {
     expect(db.contents.some((c) => c.type === "page" && c.title === "")).toBe(true);
   });
 
+  it("deletes a new post left without writing anything", async () => {
+    const before = db.contents.length;
+    const { user, history } = renderApp("/posts");
+    await user.click(await screen.findByRole("button", { name: "記事を書く" }));
+    await screen.findByRole("heading", { name: "記事の編集" });
+    expect(db.contents).toHaveLength(before + 1);
+    history.back();
+    await waitFor(() => expect(db.contents).toHaveLength(before));
+    const table = await screen.findByRole("table");
+    await waitFor(() =>
+      expect(within(table).queryByText("（タイトルなし）")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("keeps a new post once it is saved", async () => {
+    const { user, history } = renderApp("/posts");
+    await user.click(await screen.findByRole("button", { name: "記事を書く" }));
+    await screen.findByRole("heading", { name: "記事の編集" });
+    await user.type(screen.getByLabelText("タイトル"), "お知らせ");
+    await user.click(screen.getByRole("button", { name: "下書き保存" }));
+    await screen.findByText("下書きを保存しました。");
+    const id = db.contents.at(-1)?.id;
+    history.back();
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+    expect(db.contents.some((c) => c.id === id && c.title === "お知らせ")).toBe(true);
+  });
+
   it("shows API errors", async () => {
     failWith("get", "/api/contents", 500, "internal", "サーバーでエラーが起きました。");
     renderApp("/posts");

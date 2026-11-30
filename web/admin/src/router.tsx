@@ -9,8 +9,8 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import { lazy, type ReactNode } from "react";
-import { errorMessage, isApiError } from "./api/client";
-import { meQuery } from "./api/queries";
+import { api, errorMessage, isApiError } from "./api/client";
+import { contentQuery, meQuery } from "./api/queries";
 import type { ContentType } from "./api/types";
 import { AppLayout } from "./components/AppLayout";
 import { AnchorLink } from "./components/ui/AnchorLink";
@@ -148,9 +148,27 @@ const listRoute = (path: "posts" | "pages", type: ContentType) => {
 const postsRoute = listRoute("posts", "post");
 const pagesRoute = listRoute("pages", "page");
 
+/**
+ * Leaving the editor of a content that is still empty (as 「記事を書く」 made it) deletes it,
+ * so no untitled drafts pile up. Unsaved edits were already confirmed as discarded; the
+ * server deletes it only if nobody has saved or set anything on it.
+ */
+function discardIfEmpty(queryClient: QueryClient, id: number) {
+  const c = queryClient.getQueryData(contentQuery(id).queryKey);
+  if (c?.status !== "draft" || c.revision.title !== "" || c.revision.body.content?.length) return;
+  void api.discardUntouchedContent(id).then(
+    () => {
+      queryClient.removeQueries({ queryKey: contentQuery(id).queryKey });
+      void queryClient.invalidateQueries({ queryKey: ["contents"] });
+    },
+    () => {}, // Left as an untitled draft, as before.
+  );
+}
+
 const postEditRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "posts/$id",
+  onLeave: ({ context, params }) => discardIfEmpty(context.queryClient, Number(params.id)),
   component: function PostEdit() {
     const { id } = postEditRoute.useParams();
     return <EditorPage key={id} type="post" id={Number(id)} />;
@@ -160,6 +178,7 @@ const postEditRoute = createRoute({
 const pageEditRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "pages/$id",
+  onLeave: ({ context, params }) => discardIfEmpty(context.queryClient, Number(params.id)),
   component: function PageEdit() {
     const { id } = pageEditRoute.useParams();
     return <EditorPage key={id} type="page" id={Number(id)} />;

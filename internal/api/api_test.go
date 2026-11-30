@@ -1920,3 +1920,54 @@ func TestSetPublishedAt(t *testing.T) {
 		t.Errorf("B changing A's date = %d, want 404", got)
 	}
 }
+
+// TestDeleteUntouchedContent deletes, on leaving the editor, only contents
+// nobody has worked on since they were created.
+func TestDeleteUntouchedContent(t *testing.T) {
+	e := newEnv(t)
+	alice := e.login("alice@example.com")
+	bob := e.login("bob@example.com")
+	create := func(c *client, typ string) detail {
+		var d detail
+		c.mustDo(http.MethodPost, "/api/contents", map[string]string{"type": typ}, &d, http.StatusCreated)
+		return d
+	}
+	discard := func(c *client, id int64) {
+		c.mustDo(http.MethodDelete, fmt.Sprintf("/api/contents/%d?untouched=1", id), nil, nil, http.StatusNoContent)
+	}
+	exists := func(c *client, id int64) bool {
+		got, _ := c.errorCode(http.MethodGet, fmt.Sprintf("/api/contents/%d", id), nil)
+		return got != http.StatusNotFound
+	}
+
+	untouched := create(alice, "post")
+	discard(alice, untouched.ID)
+	if exists(alice, untouched.ID) {
+		t.Error("an untouched content is kept")
+	}
+
+	saved := create(alice, "post")
+	alice.mustDo(http.MethodPut, fmt.Sprintf("/api/contents/%d/draft", saved.ID), map[string]any{"title": "", "body": json.RawMessage(`{"type":"doc","content":[]}`)}, nil, http.StatusOK)
+	withSlug := create(alice, "post")
+	alice.mustDo(http.MethodPatch, fmt.Sprintf("/api/contents/%d", withSlug.ID), map[string]any{"slug": "kept"}, nil, http.StatusOK)
+	var cat struct{ ID int64 }
+	alice.mustDo(http.MethodPost, "/api/categories", map[string]any{"name": "お知らせ", "slug": "news"}, &cat, http.StatusCreated)
+	withCategory := create(alice, "post")
+	alice.mustDo(http.MethodPatch, fmt.Sprintf("/api/contents/%d", withCategory.ID), map[string]any{"categoryIds": []int64{cat.ID}}, nil, http.StatusOK)
+	parent := create(alice, "page")
+	child := alice.newContent("page", "子", false)
+	alice.mustDo(http.MethodPatch, fmt.Sprintf("/api/contents/%d", child.ID), map[string]any{"parentId": parent.ID}, nil, http.StatusOK)
+	for name, id := range map[string]int64{"saved": saved.ID, "with a slug": withSlug.ID, "with a category": withCategory.ID, "with a child page": parent.ID} {
+		discard(alice, id)
+		if !exists(alice, id) {
+			t.Errorf("a content %s is deleted", name)
+		}
+	}
+
+	// Another site's untouched content is not deleted.
+	bPost := create(bob, "post")
+	discard(alice, bPost.ID)
+	if !exists(bob, bPost.ID) {
+		t.Error("A deleted B's untouched content")
+	}
+}

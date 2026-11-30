@@ -1109,6 +1109,23 @@ export const handlers = [
   http.delete("/api/contents/:id", ({ request, params }) => {
     const denied = guard(request);
     if (denied) return denied;
+    if (new URL(request.url).searchParams.get("untouched") === "1") {
+      // Only the revision made on creation (ids are id * 100), nothing else set.
+      const id = Number(params.id);
+      db.contents = db.contents.filter(
+        (c) =>
+          c.id !== id ||
+          c.revision.id !== id * 100 ||
+          c.status !== "draft" ||
+          c.slug !== null ||
+          c.parentId !== null ||
+          c.categoryIds.length > 0 ||
+          c.tagIds.length > 0 ||
+          db.contents.some((x) => x.parentId === id) ||
+          db.previewLinks.some((l) => l.contentId === id),
+      );
+      return new HttpResponse(null, { status: 204 });
+    }
     db.contents = db.contents.filter((c) => c.id !== Number(params.id));
     db.previewLinks = db.previewLinks.filter((l) => l.contentId !== Number(params.id));
     db.builds++;
