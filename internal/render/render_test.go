@@ -291,6 +291,8 @@ func TestGoogleMapEmbedURL(t *testing.T) {
 		{"https://www.google.com/maps/embed?pb=!1m18", "https://www.google.com/maps/embed?pb=%211m18"},
 		{"https://www.google.co.jp/maps?q=東京駅", "https://www.google.com/maps?output=embed&q=%E6%9D%B1%E4%BA%AC%E9%A7%85"},
 		{"https://maps.google.com/?q=Tokyo", "https://www.google.com/maps?output=embed&q=Tokyo"},
+		// What the admin's 「動画・地図」 stores for an address.
+		{"https://www.google.com/maps?q=%E6%9D%B1%E4%BA%AC%E9%A7%85", "https://www.google.com/maps?output=embed&q=%E6%9D%B1%E4%BA%AC%E9%A7%85"},
 		{"https://www.google.com.evil.example/maps/embed?pb=x", ""},
 		{"https://www.google.com/search?q=x", ""},
 		{"https://www.google.com/maps/embed", ""},

@@ -21,6 +21,7 @@ import {
   type LucideIcon,
   Mail,
   Minus,
+  MonitorPlay,
   Quote,
   Redo2,
   Table,
@@ -36,6 +37,7 @@ import {
 } from "react";
 import { DESKTOP_QUERY } from "../theme";
 import { AltTextDialog } from "./AltTextDialog";
+import { EmbedDialog } from "./EmbedDialog";
 import { LinkDialog } from "./LinkDialog";
 import { MediaDialog } from "./MediaDialog";
 import { RubyDialog } from "./RubyDialog";
@@ -169,7 +171,7 @@ const hintId = "pw-toolbar-hint";
 export function Toolbar({ editor }: { editor: Editor }) {
   const roving = useRovingFocus();
   const desktop = useMediaQuery(DESKTOP_QUERY, true, { getInitialValueInEffect: false });
-  const [dialog, setDialog] = useState<"link" | "ruby" | "image" | "alt" | null>(null);
+  const [dialog, setDialog] = useState<"link" | "ruby" | "image" | "alt" | "embed" | null>(null);
 
   const s = useEditorState({
     editor,
@@ -278,6 +280,13 @@ export function Toolbar({ editor }: { editor: Editor }) {
       phone: true,
       group: true,
       onClick: () => setDialog("image"),
+    },
+    {
+      key: "embed",
+      label: "動画・地図を入れる",
+      text: "動画・地図",
+      icon: MonitorPlay,
+      onClick: () => setDialog("embed"),
     },
     {
       key: "table",
@@ -404,6 +413,7 @@ export function Toolbar({ editor }: { editor: Editor }) {
       <RubyDialog editor={editor} open={dialog === "ruby"} onClose={closeDialog} />
       <MediaDialog editor={editor} open={dialog === "image"} onClose={closeDialog} />
       <AltTextDialog editor={editor} open={dialog === "alt"} onClose={closeDialog} />
+      <EmbedDialog editor={editor} open={dialog === "embed"} onClose={closeDialog} />
     </>
   );
 }

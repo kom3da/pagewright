@@ -278,6 +278,24 @@ test("the alt text of an image in the body can be fixed", async ({ page }) => {
   await expect(body.getByRole("img", { name: "店内の様子" })).toBeVisible();
 });
 
+test("the 動画・地図 dialog is accessible and inserts a map", async ({ page }) => {
+  await page.goto("posts/3");
+  const body = page.getByRole("textbox", { name: "本文" });
+  await body.click();
+  await page.getByRole("button", { name: "動画・地図を入れる" }).click();
+  const dialog = page.getByRole("dialog", { name: "動画・地図を入れる" });
+  await dialog.getByRole("radio", { name: "Google マップ" }).check();
+  await dialog.getByRole("button", { name: "入れる" }).click();
+  await expect(dialog.getByLabel("住所や場所の名前")).toHaveAccessibleDescription(
+    /住所や場所の名前を入力してください/,
+  );
+  await expectAccessible(page);
+  await dialog.getByLabel("住所や場所の名前").fill("東京駅");
+  await dialog.getByRole("button", { name: "入れる" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(body.getByText(/埋め込み（Googleマップ）/)).toBeVisible();
+});
+
 test("on a phone, the editor's actions stay in a slim bottom bar", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("posts/3");

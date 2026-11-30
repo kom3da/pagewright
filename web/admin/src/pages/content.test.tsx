@@ -998,6 +998,48 @@ describe("scheduled publishing", () => {
   });
 });
 
+describe("embeds", () => {
+  it("inserts a YouTube video and a Google map", async () => {
+    const requests = recordRequests();
+    const { user } = await openEditor();
+    await user.click(screen.getByRole("textbox", { name: "本文" }));
+    await user.click(screen.getByRole("button", { name: "動画・地図を入れる" }));
+    let dialog = await screen.findByRole("dialog", { name: "動画・地図を入れる" });
+    const url = within(dialog).getByLabelText(/動画のURL/);
+    await user.type(url, "https://example.com/");
+    await user.click(within(dialog).getByRole("button", { name: "入れる" }));
+    expect(url).toHaveAccessibleDescription(/YouTube の動画のURLを入力してください/);
+    await user.clear(url);
+    await user.type(url, "https://youtu.be/dQw4w9WgXcQ");
+    await user.click(within(dialog).getByRole("button", { name: "入れる" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "動画・地図を入れる" }));
+    dialog = await screen.findByRole("dialog", { name: "動画・地図を入れる" });
+    await user.click(within(dialog).getByRole("radio", { name: "Google マップ" }));
+    await user.type(within(dialog).getByLabelText(/住所や場所の名前/), "東京駅");
+    await user.click(within(dialog).getByRole("button", { name: "入れる" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByText(/埋め込み（Googleマップ）/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "下書き保存" }));
+    await screen.findByText("下書きを保存しました。");
+    const put = requests.find((r) => r.method === "PUT")?.body as { body: { content: unknown[] } };
+    expect(put.body.content).toEqual(
+      expect.arrayContaining([
+        { type: "embed", attrs: { provider: "youtube", url: "https://youtu.be/dQw4w9WgXcQ" } },
+        {
+          type: "embed",
+          attrs: {
+            provider: "googlemap",
+            url: `https://www.google.com/maps?q=${encodeURIComponent("東京駅")}`,
+          },
+        },
+      ]),
+    );
+  });
+});
+
 describe("images", () => {
   it("requires alt text, uploads and inserts the image with mediaId", async () => {
     const requests = recordRequests();

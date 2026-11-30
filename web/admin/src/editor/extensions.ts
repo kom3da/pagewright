@@ -20,6 +20,9 @@ declare module "@tiptap/core" {
         title?: string | null;
       }) => ReturnType;
     };
+    embed: {
+      insertEmbed: (attrs: { provider: "youtube" | "googlemap"; url: string }) => ReturnType;
+    };
     contactForm: {
       insertContactForm: () => ReturnType;
     };
@@ -141,7 +144,7 @@ const embedProviders: Record<string, string> = {
   googlemap: "Googleマップ",
 };
 
-/** Embedded YouTube / Google Maps. Kept as-is and shown as a read-only block. */
+/** Embedded YouTube / Google Maps, shown as a read-only block (the site renders the iframe). */
 export const Embed = Node.create({
   name: "embed",
   group: "block",
@@ -179,6 +182,15 @@ export const Embed = Node.create({
       },
       `埋め込み（${provider}）：${node.attrs.url ?? ""}`,
     ];
+  },
+
+  addCommands() {
+    return {
+      insertEmbed:
+        (attrs) =>
+        ({ commands }) =>
+          commands.insertContent({ type: this.name, attrs }),
+    };
   },
 });
 
