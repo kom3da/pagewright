@@ -21,6 +21,7 @@ import {
   ChevronDown,
   ExternalLink as ExternalLinkIcon,
   EyeOff,
+  History,
   Link2,
   RotateCcw,
   SlidersHorizontal,
@@ -72,6 +73,7 @@ import { optionalSlugSchema } from "../lib/slug";
 import { usePublicUrl } from "../lib/usePublicUrl";
 import { DESKTOP_QUERY } from "../theme";
 import classes from "./EditorPage.module.css";
+import { RevisionsDialog } from "./RevisionsDialog";
 
 /** From here the settings sit in a column beside the body (Mantine's `lg`). */
 const WIDE_QUERY = "(min-width: 75em)";
@@ -192,6 +194,7 @@ function EditorForm({ content: initial }: { content: ContentDetail }) {
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleError, setScheduleError] = useState<ScheduleError | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const previewButtonRef = useRef<HTMLButtonElement>(null);
   // Set when saving before creating a preview link failed: focus then goes to the problem.
   const previewSaveFailed = useRef(false);
@@ -504,6 +507,26 @@ function EditorForm({ content: initial }: { content: ContentDetail }) {
     setTimeout(focusMoreButton);
   };
 
+  /** From 保存の履歴. Resolves to true when done (false on an edit conflict). */
+  const restoreRevision = async (revisionId: number, createdAt: string) => {
+    let detail: ContentDetail;
+    try {
+      detail = await api.restoreRevision(id, revisionId, baseRevisionId.current);
+    } catch (e) {
+      if (isApiError(e, 409, "edit_conflict")) {
+        setHistoryOpen(false);
+        setConflict(true);
+      } else notify(errorMessage(e), "error");
+      return false;
+    }
+    showSaved(detail);
+    void queryClient.invalidateQueries({ queryKey: ["content", id, "revisions"] });
+    notify(
+      `${formatJapanDateTime(createdAt)}に保存した内容に戻して、保存しました。${isPublic ? "「変更を公開する」を押すまで、公開サイトは変わりません。" : ""}`,
+    );
+    return true;
+  };
+
   const remove = async () => {
     const ok = await confirm({
       title: `この${label}を削除しますか？`,
@@ -677,6 +700,12 @@ function EditorForm({ content: initial }: { content: ContentDetail }) {
                     公開日・URL・カテゴリなどの設定へ移動
                   </Menu.Item>
                 )}
+                <Menu.Item
+                  leftSection={<History aria-hidden="true" size={16} />}
+                  onClick={() => setHistoryOpen(true)}
+                >
+                  保存の履歴
+                </Menu.Item>
                 {isPublic && (content.hasUnpublishedChanges || dirty) && (
                   <Menu.Item
                     leftSection={<RotateCcw aria-hidden="true" size={16} />}
@@ -938,6 +967,14 @@ function EditorForm({ content: initial }: { content: ContentDetail }) {
         dirty={dirty}
         onCreate={createPreviewLink}
         onCloseFocus={afterPreviewClose}
+      />
+      <RevisionsDialog
+        content={content}
+        dirty={dirty}
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        onRestore={restoreRevision}
+        onCloseFocus={focusMoreButton}
       />
       <ConflictDialog
         open={conflict}

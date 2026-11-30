@@ -138,6 +138,9 @@ type ContentCounts = Record<"post" | "page", {
 | `POST /api/contents/{id}/publish` | なし、または `{"baseRevisionId": 12}` | 200 `ContentDetail`。最新の版を公開し、公開を待つ設定も反映して（公開中に URL が変われば古い URL はリダイレクトとして残す）、サイトの再ビルドを予約する。そのあいだに消えたカテゴリ・タグは飛ばす。URL がほかで使われていれば 409 `conflict`（`field: "slug"`）で、何も変えない。公開の予約があれば取り消す。`baseRevisionId`（画面で見ていた版）が最新の版と違えば、ほかの人が先に保存したので 409 `edit_conflict` |
 | `POST /api/contents/{id}/unpublish` | なし | 200 `ContentDetail`。公開を待つ設定は反映して下書きの設定にする（URL が反映できなければ URL の変更だけは捨てる。取り消しは止めない）。公開の予約があれば取り消す。再ビルドを予約する |
 | `POST /api/contents/{id}/discard-changes` | なし | 200 `ContentDetail`。公開中の版の写しを新しい版として作って公開中の版にし（捨てた版は履歴に残る。最新の版が公開中の版ならそのまま）、公開を待つ設定と公開の予約を消す。公開サイトは変わらず、再ビルドもしない。公開中でなければ 422 `not_published` |
+| `GET /api/contents/{id}/revisions` | | 200 `{"id", "title", "createdAt", "author"}[]`（新しい順）。保存した版の一覧。`author` は保存した人の表示名（なければメールアドレス。サイトから外れた人は空） |
+| `GET /api/contents/{id}/revisions/{revisionId}` | | 200 `Revision`。ほかの記事の版は 404 |
+| `POST /api/contents/{id}/revisions/{revisionId}/restore` | `{"baseRevisionId"?: 12}` | 200 `ContentDetail`。その版のタイトル・本文・`fields` を写した新しい版を最新の版にする（下書きの保存と同じで、公開中なら公開サイトは変えない。設定は戻さない）。最新の版を指定したら何もしない。`baseRevisionId` は下書きの保存と同じ（409 `edit_conflict`） |
 | `POST /api/contents/{id}/schedule` | `{"publishAt": "RFC 3339", "baseRevisionId"?: 12}`（今から 1 分以上あと） | 200 `ContentDetail`。最新の版をその日時に公開する。そのときに公開を待っている設定も反映する（URL が反映できなければ、URL の変更だけ公開待ちに残して公開は進める）。もう一度呼ぶと予約を置き換える。過去の日時は 422 `invalid_publish_at`。`baseRevisionId` は公開と同じ |
 | `DELETE /api/contents/{id}/schedule` | | 200 `ContentDetail`。予約を取り消す |
 | `DELETE /api/contents/{id}` | | 204。再ビルドを予約する |

@@ -56,6 +56,19 @@ export const contentCountsQuery = queryOptions({
 export const contentQuery = (id: number) =>
   queryOptions({ queryKey: ["content", id], queryFn: () => api.getContent(id) });
 
+export const revisionsQuery = (contentId: number) =>
+  queryOptions({
+    queryKey: ["content", contentId, "revisions"],
+    queryFn: () => api.listRevisions(contentId),
+  });
+
+export const revisionQuery = (contentId: number, revisionId: number) =>
+  queryOptions({
+    queryKey: ["content", contentId, "revisions", revisionId],
+    queryFn: () => api.getRevision(contentId, revisionId),
+    staleTime: Number.POSITIVE_INFINITY, // A revision never changes.
+  });
+
 export const previewLinksQuery = (contentId: number) =>
   queryOptions({
     queryKey: ["previewLinks", contentId],

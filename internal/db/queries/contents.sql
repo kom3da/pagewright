@@ -143,6 +143,19 @@ SELECT r.content_id, r.title, r.body, r.body_schema_version, r.fields, @created_
 FROM content_revisions r WHERE r.id = @revision_id
 RETURNING *;
 
+-- name: ListRevisions :many
+-- The revisions of a content, newest first, with who saved them (their
+-- name, or their email when they have none; empty once they left the site).
+SELECT r.id, r.title, r.created_at,
+  coalesce(nullif(u.display_name, ''), u.email, '')::text AS author
+FROM content_revisions r
+LEFT JOIN users u ON u.id = r.created_by
+WHERE r.content_id = $1
+ORDER BY r.id DESC;
+
+-- name: GetRevision :one
+SELECT * FROM content_revisions WHERE id = @id AND content_id = @content_id;
+
 -- name: GetLatestRevision :one
 SELECT * FROM content_revisions WHERE content_id = $1 ORDER BY id DESC LIMIT 1;
 

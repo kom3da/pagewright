@@ -18,6 +18,8 @@ import type {
   MediaUsage,
   Member,
   PreviewLink,
+  Revision,
+  RevisionSummary,
   Role,
   Session,
   SiteSettings,
@@ -207,6 +209,12 @@ export const api = {
   publish: (id: number, baseRevisionId?: number) =>
     post<ContentDetail>(`/contents/${id}/publish`, baseRevisionId ? { baseRevisionId } : undefined),
   unpublish: (id: number) => post<ContentDetail>(`/contents/${id}/unpublish`),
+  listRevisions: (id: number) => get<RevisionSummary[]>(`/contents/${id}/revisions`),
+  getRevision: (id: number, revisionId: number) =>
+    get<Revision>(`/contents/${id}/revisions/${revisionId}`),
+  /** Saves a copy of an older revision as the latest. `baseRevisionId` as for saveDraft. */
+  restoreRevision: (id: number, revisionId: number, baseRevisionId: number) =>
+    post<ContentDetail>(`/contents/${id}/revisions/${revisionId}/restore`, { baseRevisionId }),
   /** Back to what is live: drops saved changes, pending settings and the schedule. */
   discardChanges: (id: number) => post<ContentDetail>(`/contents/${id}/discard-changes`),
   schedule: (id: number, publishAt: string, baseRevisionId?: number) =>

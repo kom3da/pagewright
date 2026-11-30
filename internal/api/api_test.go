@@ -779,6 +779,12 @@ func TestTenantIsolation(t *testing.T) {
 		{http.MethodPost, fmt.Sprintf("/api/contents/%d/publish", bPost.ID), nil},
 		{http.MethodPost, fmt.Sprintf("/api/contents/%d/unpublish", bPost.ID), nil},
 		{http.MethodPost, fmt.Sprintf("/api/contents/%d/discard-changes", bPost.ID), nil},
+		{http.MethodGet, fmt.Sprintf("/api/contents/%d/revisions", bPost.ID), nil},
+		{http.MethodGet, fmt.Sprintf("/api/contents/%d/revisions/%d", bPost.ID, bPost.Revision.ID), nil},
+		{http.MethodPost, fmt.Sprintf("/api/contents/%d/revisions/%d/restore", bPost.ID, bPost.Revision.ID), nil},
+		// A's content with B's revision.
+		{http.MethodGet, fmt.Sprintf("/api/contents/%d/revisions/%d", aPost.ID, bPost.Revision.ID), nil},
+		{http.MethodPost, fmt.Sprintf("/api/contents/%d/revisions/%d/restore", aPost.ID, bPost.Revision.ID), nil},
 		{http.MethodPost, fmt.Sprintf("/api/contents/%d/schedule", bPost.ID), map[string]any{"publishAt": time.Now().Add(time.Hour)}},
 		{http.MethodDelete, fmt.Sprintf("/api/contents/%d/schedule", bPost.ID), nil},
 		{http.MethodDelete, fmt.Sprintf("/api/contents/%d", bPost.ID), nil},
@@ -2054,5 +2060,48 @@ func TestMediaUsage(t *testing.T) {
 	}
 	if got, _ := alice.errorCode(http.MethodGet, "/api/media/999999/usage", nil); got != http.StatusNotFound {
 		t.Errorf("usage of a missing image = %d, want 404", got)
+	}
+}
+
+// TestRevisions lists the saved revisions and restores an older one.
+func TestRevisions(t *testing.T) {
+	e := newEnv(t)
+	alice := e.login("alice@example.com")
+	d := alice.newContent("post", "1回目", true)
+	first := d.Revision.ID
+	alice.mustDo(http.MethodPut, fmt.Sprintf("/api/contents/%d/draft", d.ID), map[string]any{"title": "2回目", "body": json.RawMessage(paragraph)}, &d, http.StatusOK)
+
+	var revs []struct {
+		ID     int64
+		Title  string
+		Author string
+	}
+	alice.mustDo(http.MethodGet, fmt.Sprintf("/api/contents/%d/revisions", d.ID), nil, &revs, http.StatusOK)
+	// Created empty, then "1回目", then "2回目"; newest first.
+	if len(revs) != 3 || revs[0].Title != "2回目" || revs[1].ID != first || revs[2].Title != "" || revs[0].Author != "alice@example.com" {
+		t.Fatalf("revisions = %+v", revs)
+	}
+	var rev struct {
+		ID    int64
+		Title string
+		Body  json.RawMessage
+	}
+	alice.mustDo(http.MethodGet, fmt.Sprintf("/api/contents/%d/revisions/%d", d.ID, first), nil, &rev, http.StatusOK)
+	if rev.ID != first || rev.Title != "1回目" {
+		t.Errorf("revision = %+v", rev)
+	}
+
+	restore := fmt.Sprintf("/api/contents/%d/revisions/%d/restore", d.ID, first)
+	if got, code := alice.errorCode(http.MethodPost, restore, map[string]any{"baseRevisionId": first}); got != http.StatusConflict || code != "edit_conflict" {
+		t.Errorf("restore on a stale base = %d %s, want 409 edit_conflict", got, code)
+	}
+	alice.mustDo(http.MethodPost, restore, map[string]any{"baseRevisionId": d.Revision.ID}, &d, http.StatusOK)
+	// A new latest revision, waiting to be published like any save.
+	if d.Revision.Title != "1回目" || d.Revision.ID <= revs[0].ID || d.Status != "published" || !d.HasUnpublishedChanges {
+		t.Errorf("after restore = %+v", d)
+	}
+	other := alice.newContent("post", "別の記事", false)
+	if got, _ := alice.errorCode(http.MethodGet, fmt.Sprintf("/api/contents/%d/revisions/%d", other.ID, first), nil); got != http.StatusNotFound {
+		t.Errorf("another content's revision = %d, want 404", got)
 	}
 }

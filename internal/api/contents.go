@@ -808,6 +808,128 @@ func (s *Server) discardChanges(w http.ResponseWriter, r *http.Request, sess *se
 	return nil
 }
 
+type revisionSummary struct {
+	ID        int64     `json:"id"`
+	Title     string    `json:"title"`
+	CreatedAt time.Time `json:"createdAt"`
+	// Who saved it; empty once they left the site.
+	Author string `json:"author"`
+}
+
+func (s *Server) listRevisions(w http.ResponseWriter, r *http.Request, _ *session) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	out := []revisionSummary{}
+	err = s.DB.InTenant(ctx, func(q *dbgen.Queries) error {
+		if _, err := q.GetContent(ctx, id); err != nil {
+			return err
+		}
+		rows, err := q.ListRevisions(ctx, id)
+		for _, v := range rows {
+			out = append(out, revisionSummary{ID: v.ID, Title: v.Title, CreatedAt: v.CreatedAt, Author: v.Author})
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, out)
+	return nil
+}
+
+func revisionID(r *http.Request) (int64, error) {
+	id, err := strconv.ParseInt(r.PathValue("revisionId"), 10, 64)
+	if err != nil || id <= 0 {
+		return 0, errNotFound
+	}
+	return id, nil
+}
+
+func (s *Server) getRevision(w http.ResponseWriter, r *http.Request, _ *session) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	revID, err := revisionID(r)
+	if err != nil {
+		return err
+	}
+	var rev dbgen.ContentRevision
+	err = s.DB.InTenant(r.Context(), func(q *dbgen.Queries) error {
+		rev, err = q.GetRevision(r.Context(), dbgen.GetRevisionParams{ID: revID, ContentID: id})
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, revisionJSON{
+		ID: rev.ID, Title: rev.Title, Body: rev.Body, BodySchemaVersion: rev.BodySchemaVersion,
+		Fields: rev.Fields, CreatedAt: rev.CreatedAt,
+	})
+	return nil
+}
+
+// restoreRevision saves a copy of an older revision as the latest one, like
+// saving a draft with its title and body: a live content keeps what is on
+// the site until its changes are published.
+func (s *Server) restoreRevision(w http.ResponseWriter, r *http.Request, sess *session) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	revID, err := revisionID(r)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		BaseRevisionID *int64 `json:"baseRevisionId"`
+	}
+	if err := decodeOptional(w, r, &in); err != nil {
+		return err
+	}
+	ctx := r.Context()
+	var d contentDetail
+	err = s.DB.InTenant(ctx, func(q *dbgen.Queries) error {
+		if _, err := q.LockContent(ctx, id); err != nil {
+			return err
+		}
+		latest, err := q.GetLatestRevision(ctx, id)
+		if err != nil {
+			return err
+		}
+		if in.BaseRevisionID != nil && *in.BaseRevisionID != latest.ID {
+			return errEditConflict
+		}
+		if _, err := q.GetRevision(ctx, dbgen.GetRevisionParams{ID: revID, ContentID: id}); err != nil {
+			return err
+		}
+		if revID != latest.ID {
+			if _, err := q.CopyRevision(ctx, dbgen.CopyRevisionParams{CreatedBy: &sess.userID, RevisionID: revID}); err != nil {
+				return err
+			}
+			if err := q.TouchContent(ctx, id); err != nil {
+				return err
+			}
+		}
+		d, err = loadDetail(ctx, q, id)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	// As after saving a draft (see saveDraft).
+	if s.Jobs != nil {
+		if err := s.Jobs.EnqueuePruneRevisions(ctx, sess.tenantID); err != nil {
+			s.Logger.Warn("schedule revision pruning", "tenant_id", sess.tenantID, "err", err)
+		}
+	}
+	writeJSON(w, http.StatusOK, d)
+	return nil
+}
+
 func (s *Server) unschedule(w http.ResponseWriter, r *http.Request, _ *session) error {
 	id, err := pathID(r)
 	if err != nil {

@@ -99,6 +99,9 @@ export type Revision = {
   createdAt: string;
 };
 
+/** A saved revision in the history (newest first). `author` is empty once they left the site. */
+export type RevisionSummary = { id: number; title: string; createdAt: string; author: string };
+
 export type ContentDetail = ContentSummary & {
   categoryIds: number[];
   tagIds: number[];

@@ -48,6 +48,8 @@ type Db = {
   nextId: number;
   /** Live settings of contents whose saved settings wait for publishing, by content id. */
   liveSettings: Record<number, LiveSettings>;
+  /** Earlier revisions of each content, oldest first (the latest is `revision`). */
+  history: Record<number, ContentDetail["revision"][]>;
   /** Live revisions kept when a save replaces them, for discarding changes. */
   liveRevisions: Record<number, ContentDetail["revision"]>;
 };
@@ -296,6 +298,7 @@ export function seedDb(overrides: Partial<Db> = {}): Db {
     nextId: 100,
     liveSettings: {},
     liveRevisions: {},
+    history: {},
     ...overrides,
   };
 }
@@ -989,6 +992,7 @@ export const handlers = [
     };
     if (staleBase(c, input.baseRevisionId)) return editConflict();
     if (c.publishedRevisionId === c.revision.id) db.liveRevisions[c.id] = c.revision;
+    db.history[c.id] = [...(db.history[c.id] ?? []), c.revision];
     c.revision = {
       id: c.revision.id + 1,
       title: input.title,
@@ -1076,6 +1080,48 @@ export const handlers = [
     Object.assign(c, { publishedRevisionId: null, scheduledAt: null, scheduledRevisionId: null });
     refresh(c);
     db.builds++;
+    return HttpResponse.json(c);
+  }),
+
+  http.get("/api/contents/:id/revisions", ({ request, params }) => {
+    const denied = guard(request);
+    if (denied) return denied;
+    const c = findContent(params.id);
+    if (!c) return error(404, "not_found", "見つかりません。");
+    const revs = [...(db.history[c.id] ?? []), c.revision].reverse();
+    return HttpResponse.json(
+      revs.map((r) => ({ id: r.id, title: r.title, createdAt: r.createdAt, author: "山田太郎" })),
+    );
+  }),
+
+  http.get("/api/contents/:id/revisions/:revisionId", ({ request, params }) => {
+    const denied = guard(request);
+    if (denied) return denied;
+    const c = findContent(params.id);
+    const rev =
+      c &&
+      [...(db.history[c.id] ?? []), c.revision].find((r) => r.id === Number(params.revisionId));
+    if (!rev) return error(404, "not_found", "見つかりません。");
+    return HttpResponse.json(rev);
+  }),
+
+  http.post("/api/contents/:id/revisions/:revisionId/restore", async ({ request, params }) => {
+    const denied = guard(request);
+    if (denied) return denied;
+    const c = findContent(params.id);
+    const rev =
+      c &&
+      [...(db.history[c.id] ?? []), c.revision].find((r) => r.id === Number(params.revisionId));
+    if (!c || !rev) return error(404, "not_found", "見つかりません。");
+    const { baseRevisionId } = (await request.json()) as { baseRevisionId?: number };
+    if (staleBase(c, baseRevisionId)) return editConflict();
+    if (rev.id !== c.revision.id) {
+      if (c.publishedRevisionId === c.revision.id) db.liveRevisions[c.id] = c.revision;
+      db.history[c.id] = [...(db.history[c.id] ?? []), c.revision];
+      c.revision = { ...rev, id: c.revision.id + 1, createdAt: now() };
+      c.title = c.revision.title;
+      refresh(c);
+    }
     return HttpResponse.json(c);
   }),
 

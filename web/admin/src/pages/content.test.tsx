@@ -838,6 +838,36 @@ describe("publication date", () => {
     });
   });
 
+  it("shows the saved revisions and goes back to one", async () => {
+    const { user } = await openEditor("/posts/1");
+    const title = screen.getByLabelText("タイトル");
+    await user.clear(title);
+    await user.type(title, "新しいタイトル");
+    await user.click(screen.getByRole("button", { name: "下書き保存" }));
+    await screen.findByText("下書きを保存しました。");
+
+    await chooseMore(user, "保存の履歴");
+    const dialog = await screen.findByRole("dialog", { name: "保存の履歴" });
+    const radios = await within(dialog).findAllByRole("radio");
+    expect(radios).toHaveLength(2);
+    expect(within(dialog).getByText("いまの内容")).toBeInTheDocument();
+    const back = within(dialog).getByRole("button", { name: "この内容に戻す" });
+    expect(back).toBeDisabled();
+    await user.click(radios[1]);
+    expect(
+      await within(dialog).findByText(
+        "タイトル：「新しいタイトル」→「ホームページを公開しました」",
+      ),
+    ).toBeInTheDocument();
+    await expectNoAxeViolations();
+
+    await user.click(back);
+    expect(await screen.findByText(/に保存した内容に戻して、保存しました。$/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(title).toHaveValue("ホームページを公開しました");
+    expect(db.contents.find((c) => c.id === 1)?.title).toBe("ホームページを公開しました");
+  });
+
   it("does not send publishedAt when it was not changed", async () => {
     const requests = recordRequests();
     const { user } = await openEditor("/posts/3");

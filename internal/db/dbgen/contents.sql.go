@@ -433,6 +433,32 @@ func (q *Queries) GetLatestRevision(ctx context.Context, contentID int64) (Conte
 	return i, err
 }
 
+const getRevision = `-- name: GetRevision :one
+SELECT tenant_id, id, content_id, title, body, body_schema_version, fields, created_by, created_at FROM content_revisions WHERE id = $1 AND content_id = $2
+`
+
+type GetRevisionParams struct {
+	ID        int64
+	ContentID int64
+}
+
+func (q *Queries) GetRevision(ctx context.Context, arg GetRevisionParams) (ContentRevision, error) {
+	row := q.db.QueryRow(ctx, getRevision, arg.ID, arg.ContentID)
+	var i ContentRevision
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ContentID,
+		&i.Title,
+		&i.Body,
+		&i.BodySchemaVersion,
+		&i.Fields,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const hasRevisionsBeyond = `-- name: HasRevisionsBeyond :one
 SELECT EXISTS (
   SELECT FROM content_revisions GROUP BY content_id HAVING count(*) > $1::bigint
@@ -720,6 +746,49 @@ func (q *Queries) ListRecentContents(ctx context.Context, arg ListRecentContents
 			&i.Title,
 			&i.LatestRevisionID,
 			&i.Url,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRevisions = `-- name: ListRevisions :many
+SELECT r.id, r.title, r.created_at,
+  coalesce(nullif(u.display_name, ''), u.email, '')::text AS author
+FROM content_revisions r
+LEFT JOIN users u ON u.id = r.created_by
+WHERE r.content_id = $1
+ORDER BY r.id DESC
+`
+
+type ListRevisionsRow struct {
+	ID        int64
+	Title     string
+	CreatedAt time.Time
+	Author    string
+}
+
+// The revisions of a content, newest first, with who saved them (their
+// name, or their email when they have none; empty once they left the site).
+func (q *Queries) ListRevisions(ctx context.Context, contentID int64) ([]ListRevisionsRow, error) {
+	rows, err := q.db.Query(ctx, listRevisions, contentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRevisionsRow
+	for rows.Next() {
+		var i ListRevisionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.CreatedAt,
+			&i.Author,
 		); err != nil {
 			return nil, err
 		}
