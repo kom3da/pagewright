@@ -143,6 +143,15 @@ export type Tag = { id: number; name: string; slug: string };
 export type TagInput = { name: string; slug: string };
 export type TagPatch = Partial<TagInput>;
 
+/** Where an image is shown (what keeps it from being deleted). */
+export type MediaUsage = {
+  contents: { id: number; type: ContentType; title: string }[];
+  logo: boolean;
+};
+
+/** The site's image storage. `quotaBytes` is null when there is no limit. */
+export type MediaStorage = { usedBytes: number; quotaBytes: number | null };
+
 export type Media = {
   id: number;
   url: string;

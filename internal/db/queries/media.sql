@@ -39,3 +39,24 @@ SELECT pg_advisory_xact_lock(1886874993, hashtext(app_current_tenant()::text));
 
 -- name: MediaTotalBytes :one
 SELECT coalesce(sum(size_bytes), 0)::bigint AS total FROM media;
+
+-- name: MediaUsage :many
+-- The contents showing the image in their latest, published or scheduled
+-- revision (as MediaInUse), with the title of their latest revision.
+SELECT c.id, c.type, coalesce(lr.title, '')::text AS title
+FROM contents c
+JOIN LATERAL (
+  SELECT id, title FROM content_revisions
+  WHERE content_id = c.id ORDER BY id DESC LIMIT 1
+) lr ON true
+WHERE EXISTS (
+  SELECT FROM content_revisions r
+  WHERE r.content_id = c.id
+    AND (r.id = c.published_revision_id OR r.id = c.scheduled_revision_id OR r.id = lr.id)
+    AND jsonb_path_exists(r.body, '$.** ? (@.type == "image" && @.attrs.mediaId == $id)',
+                          jsonb_build_object('id', @media_id::bigint))
+)
+ORDER BY c.type, c.number DESC;
+
+-- name: IsLogoMedia :one
+SELECT EXISTS (SELECT FROM tenants t WHERE t.logo_media_id = @media_id::bigint)::boolean AS logo;

@@ -12,7 +12,7 @@ import {
 } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Editor } from "@tiptap/react";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import { api, errorField, errorMessage } from "../api/client";
 import { mediaQuery } from "../api/queries";
 import type { Media } from "../api/types";
@@ -58,10 +58,13 @@ export function UploadForm({
   onUploaded,
   defaultAlt = "",
   submitLabel = "アップロードして入れる",
+  headingOrder = 3,
 }: {
   onUploaded: (m: Media, alt: string) => void;
   defaultAlt?: string;
   submitLabel?: string;
+  /** 3 in a dialog (under its title), 2 on a page. */
+  headingOrder?: 2 | 3;
 }) {
   const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
@@ -102,7 +105,7 @@ export function UploadForm({
 
   return (
     <Stack component="section" aria-labelledby="upload-heading" gap="sm">
-      <Title order={3} id="upload-heading">
+      <Title order={headingOrder} id="upload-heading">
         新しい画像をアップロード
       </Title>
       <Form onSubmit={onSubmit} gap="md">
@@ -161,6 +164,9 @@ export function MediaPicker({
   withAlt = true,
   pickLabel = "この画像を入れる",
   inUseMessage = "この画像は編集中の本文で使われているため削除できません。先に本文から外してください。",
+  title = "アップロード済みの画像から選ぶ",
+  headingOrder = 3,
+  details,
 }: {
   onPick: (m: Media, alt: string) => void;
   /** Whether the image is in use by what is being edited, so it must not be deleted. */
@@ -169,6 +175,10 @@ export function MediaPicker({
   withAlt?: boolean;
   pickLabel?: string;
   inUseMessage?: string;
+  title?: string;
+  headingOrder?: 2 | 3;
+  /** More about the selected image, shown above its form. */
+  details?: (m: Media) => ReactNode;
 }) {
   const queryClient = useQueryClient();
   const { data, isPending, error } = useQuery(mediaQuery);
@@ -226,8 +236,8 @@ export function MediaPicker({
 
   return (
     <Stack component="section" aria-labelledby="library-heading" gap="sm">
-      <Title order={3} id="library-heading">
-        アップロード済みの画像から選ぶ
+      <Title order={headingOrder} id="library-heading">
+        {title}
       </Title>
       {isPending ? (
         <Loading />
@@ -261,6 +271,7 @@ export function MediaPicker({
       )}
       {selected && (
         <Paper bg="gray.0" p="md">
+          {details?.(selected)}
           <Form onSubmit={onSubmit} gap="md">
             {withAlt && (
               <Textarea

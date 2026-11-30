@@ -22,6 +22,7 @@ import { ContentListPage, validateListSearch } from "./pages/ContentListPage";
 import { HomePage } from "./pages/HomePage";
 import { InviteAcceptPage } from "./pages/InviteAcceptPage";
 import { LoginPage } from "./pages/LoginPage";
+import { MediaPage } from "./pages/MediaPage";
 import { MembersPage } from "./pages/MembersPage";
 import { SelectSitePage } from "./pages/SelectSitePage";
 import { SiteSettingsPage } from "./pages/SiteSettingsPage";
@@ -197,6 +198,12 @@ const tagsRoute = createRoute({
   component: TagsPage,
 });
 
+const mediaRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "media",
+  component: MediaPage,
+});
+
 const accountRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "account",
@@ -237,6 +244,7 @@ const routeTree = rootRoute.addChildren([
     pageEditRoute,
     categoriesRoute,
     tagsRoute,
+    mediaRoute,
     settingsRoute,
     inquiriesRoute,
     membersRoute,

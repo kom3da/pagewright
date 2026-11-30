@@ -54,6 +54,7 @@ test("lists and management screens are accessible", async ({ page }) => {
     ["pages", "固定ページの一覧"],
     ["categories", "カテゴリ"],
     ["tags", "タグ"],
+    ["media", "画像"],
     ["settings", "サイトの設定"],
     ["inquiries", "お問い合わせ"],
     ["members", "メンバー"],

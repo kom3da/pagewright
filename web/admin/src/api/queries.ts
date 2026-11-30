@@ -71,6 +71,15 @@ export const tagsQuery = queryOptions({ queryKey: ["tags"], queryFn: api.listTag
 
 export const mediaQuery = queryOptions({ queryKey: ["media"], queryFn: api.listMedia });
 
+// Under the ["media"] prefix, so changes to the images refresh them too.
+export const mediaUsageQuery = (id: number) =>
+  queryOptions({ queryKey: ["media", id, "usage"], queryFn: () => api.mediaUsage(id) });
+
+export const mediaStorageQuery = queryOptions({
+  queryKey: ["media", "storage"],
+  queryFn: api.mediaStorage,
+});
+
 export const siteQuery = queryOptions({ queryKey: ["site"], queryFn: api.getSite });
 
 /** The latest export of the public site, for the home screen. */

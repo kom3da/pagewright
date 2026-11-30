@@ -92,6 +92,17 @@ func (q *Queries) GetMedia(ctx context.Context, id int64) (Medium, error) {
 	return i, err
 }
 
+const isLogoMedia = `-- name: IsLogoMedia :one
+SELECT EXISTS (SELECT FROM tenants t WHERE t.logo_media_id = $1::bigint)::boolean AS logo
+`
+
+func (q *Queries) IsLogoMedia(ctx context.Context, mediaID int64) (bool, error) {
+	row := q.db.QueryRow(ctx, isLogoMedia, mediaID)
+	var logo bool
+	err := row.Scan(&logo)
+	return logo, err
+}
+
 const listMedia = `-- name: ListMedia :many
 SELECT tenant_id, id, storage_key, filename, content_type, size_bytes, width, height, alt_text, uploaded_by, created_at FROM media ORDER BY id DESC
 `
@@ -171,6 +182,51 @@ func (q *Queries) MediaTotalBytes(ctx context.Context) (int64, error) {
 	var total int64
 	err := row.Scan(&total)
 	return total, err
+}
+
+const mediaUsage = `-- name: MediaUsage :many
+SELECT c.id, c.type, coalesce(lr.title, '')::text AS title
+FROM contents c
+JOIN LATERAL (
+  SELECT id, title FROM content_revisions
+  WHERE content_id = c.id ORDER BY id DESC LIMIT 1
+) lr ON true
+WHERE EXISTS (
+  SELECT FROM content_revisions r
+  WHERE r.content_id = c.id
+    AND (r.id = c.published_revision_id OR r.id = c.scheduled_revision_id OR r.id = lr.id)
+    AND jsonb_path_exists(r.body, '$.** ? (@.type == "image" && @.attrs.mediaId == $id)',
+                          jsonb_build_object('id', $1::bigint))
+)
+ORDER BY c.type, c.number DESC
+`
+
+type MediaUsageRow struct {
+	ID    int64
+	Type  string
+	Title string
+}
+
+// The contents showing the image in their latest, published or scheduled
+// revision (as MediaInUse), with the title of their latest revision.
+func (q *Queries) MediaUsage(ctx context.Context, mediaID int64) ([]MediaUsageRow, error) {
+	rows, err := q.db.Query(ctx, mediaUsage, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MediaUsageRow
+	for rows.Next() {
+		var i MediaUsageRow
+		if err := rows.Scan(&i.ID, &i.Type, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateMediaAlt = `-- name: UpdateMediaAlt :one

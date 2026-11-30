@@ -200,6 +200,8 @@ type Media = {
 | `POST /api/media` | multipart：`file`、`altText` | 201 `Media`。画像（JPEG・PNG・GIF・WebP）だけ、10MB まで。`altText` が空か 500 文字を超えると 422 `alt_required`、ファイルがなければ 422 `file_required`、画像でないか読めなければ 422 `unsupported_type`、大きすぎれば 413 `too_large`（どれも `field` 付き）。サイトの画像の合計が上限（`PAGEWRIGHT_MEDIA_QUOTA_MB`。0 なら上限なし）を超えるなら 422 `quota_exceeded`（`field` 付き。`message` に上限と今の使用量、古い画像を消すか管理者に相談するよう案内が入る） |
 | `GET /api/media` | | 200 `Media[]`（新しい順） |
 | `GET /api/media/{id}/file` | | 画像そのもの |
+| `GET /api/media/{id}/usage` | | 200 `{"contents": [{"id", "type", "title"}], "logo": boolean}`。その画像を最新・公開中・予約中のどれかの本文で使っている記事・固定ページ（`title` は最新の版のもの）と、サイトのロゴに使っているか。`DELETE` で 409 `media_in_use` になる理由と同じ |
+| `GET /api/media/storage` | | 200 `{"usedBytes": number, "quotaBytes": number \| null}`。サイトの画像の合計と上限（上限なしなら `null`） |
 | `PATCH /api/media/{id}` | `{"altText"}` | 200 `Media`。空か 500 文字を超えると 422 `alt_required` |
 | `DELETE /api/media/{id}` | | 204。最新・公開中・予約中のどれかの本文で使われていれば 409 `media_in_use` |
 

@@ -238,6 +238,69 @@ func (s *Server) deleteMedia(w http.ResponseWriter, r *http.Request, sess *sessi
 	return nil
 }
 
+type mediaUsage struct {
+	Contents []usedIn `json:"contents"`
+	// The site logo shows the image.
+	Logo bool `json:"logo"`
+}
+
+type usedIn struct {
+	ID    int64  `json:"id"`
+	Type  string `json:"type"`
+	Title string `json:"title"`
+}
+
+// mediaUsage lists where an image is shown: what keeps it from being
+// deleted (see MediaInUse).
+func (s *Server) mediaUsage(w http.ResponseWriter, r *http.Request, _ *session) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	out := mediaUsage{Contents: []usedIn{}}
+	err = s.DB.InTenant(ctx, func(q *dbgen.Queries) error {
+		if _, err := q.GetMedia(ctx, id); err != nil {
+			return err
+		}
+		rows, err := q.MediaUsage(ctx, id)
+		if err != nil {
+			return err
+		}
+		for _, c := range rows {
+			out.Contents = append(out.Contents, usedIn{ID: c.ID, Type: c.Type, Title: c.Title})
+		}
+		out.Logo, err = q.IsLogoMedia(ctx, id)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, out)
+	return nil
+}
+
+// mediaStorage reports how much of the site's image quota is used.
+func (s *Server) mediaStorage(w http.ResponseWriter, r *http.Request, _ *session) error {
+	var out struct {
+		UsedBytes  int64  `json:"usedBytes"`
+		QuotaBytes *int64 `json:"quotaBytes"` // null: no limit
+	}
+	err := s.DB.InTenant(r.Context(), func(q *dbgen.Queries) error {
+		var err error
+		out.UsedBytes, err = q.MediaTotalBytes(r.Context())
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if s.MediaQuotaBytes > 0 {
+		out.QuotaBytes = &s.MediaQuotaBytes
+	}
+	writeJSON(w, http.StatusOK, out)
+	return nil
+}
+
 func (s *Server) patchMedia(w http.ResponseWriter, r *http.Request, _ *session) error {
 	id, err := pathID(r)
 	if err != nil {

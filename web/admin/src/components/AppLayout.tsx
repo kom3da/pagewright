@@ -21,6 +21,7 @@ import {
   FileText,
   FolderTree,
   House,
+  Images,
   Inbox,
   LogOut,
   type LucideIcon,
@@ -43,7 +44,16 @@ import classes from "./AppLayout.module.css";
 import { notify } from "./ui/notify";
 
 type NavItem = {
-  to: "/" | "/posts" | "/pages" | "/categories" | "/tags" | "/inquiries" | "/members" | "/settings";
+  to:
+    | "/"
+    | "/posts"
+    | "/pages"
+    | "/categories"
+    | "/tags"
+    | "/media"
+    | "/inquiries"
+    | "/members"
+    | "/settings";
   label: string;
   icon: LucideIcon;
   exact?: boolean;
@@ -58,6 +68,7 @@ const navGroups: NavItem[][] = [
     { to: "/pages", label: "固定ページ", icon: FileText },
     { to: "/categories", label: "カテゴリ", icon: FolderTree },
     { to: "/tags", label: "タグ", icon: Tags },
+    { to: "/media", label: "画像", icon: Images },
   ],
   [
     { to: "/inquiries", label: "お問い合わせ", icon: Inbox, adminOnly: true },

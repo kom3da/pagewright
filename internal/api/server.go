@@ -168,6 +168,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/media", s.site(s.listMedia))
 	mux.Handle("POST /api/media", s.site(s.uploadMedia))
 	mux.Handle("GET /api/media/{id}/file", s.site(s.mediaFile))
+	mux.Handle("GET /api/media/{id}/usage", s.site(s.mediaUsage))
+	mux.Handle("GET /api/media/storage", s.site(s.mediaStorage))
 	mux.Handle("PATCH /api/media/{id}", s.site(s.patchMedia))
 	mux.Handle("DELETE /api/media/{id}", s.site(s.deleteMedia))
 

@@ -1344,6 +1344,43 @@ export const handlers = [
     return new HttpResponse(null, { status: 204 });
   }),
 
+  http.get("/api/media/storage", ({ request }) => {
+    const denied = guard(request);
+    if (denied) return denied;
+    const usedBytes = db.media.reduce((n, m) => n + m.sizeBytes, 0);
+    return HttpResponse.json({ usedBytes, quotaBytes: 500 * 2 ** 20 });
+  }),
+
+  http.get("/api/media/:id/usage", ({ request, params }) => {
+    const denied = guard(request);
+    if (denied) return denied;
+    const id = Number(params.id);
+    if (!db.media.some((m) => m.id === id)) return error(404, "not_found", "見つかりません。");
+    return HttpResponse.json({
+      contents: db.contents
+        .filter((c) => usesMedia(c, id))
+        .map((c) => ({ id: c.id, type: c.type, title: c.title })),
+      logo: db.site.logoMediaId === id,
+    });
+  }),
+
+  http.patch("/api/media/:id", async ({ request, params }) => {
+    const denied = guard(request);
+    if (denied) return denied;
+    const m = db.media.find((x) => x.id === Number(params.id));
+    if (!m) return error(404, "not_found", "見つかりません。");
+    const { altText } = (await request.json()) as { altText: string };
+    if (!altText.trim()) {
+      return error(
+        422,
+        "alt_required",
+        "画像の説明（代替テキスト）を500文字以内で入力してください",
+      );
+    }
+    m.altText = altText.trim();
+    return HttpResponse.json(m);
+  }),
+
   http.get("/api/media/:id/file", () => {
     // A 1x1 gray PNG.
     const png = Uint8Array.from(

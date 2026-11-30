@@ -14,6 +14,8 @@ import type {
   InvitationPreview,
   Me,
   Media,
+  MediaStorage,
+  MediaUsage,
   Member,
   PreviewLink,
   Role,
@@ -241,6 +243,8 @@ export const api = {
   },
   patchMedia: (id: number, altText: string) => patch<Media>(`/media/${id}`, { altText }),
   deleteMedia: (id: number) => del(`/media/${id}`),
+  mediaUsage: (id: number) => get<MediaUsage>(`/media/${id}/usage`),
+  mediaStorage: () => get<MediaStorage>("/media/storage"),
 
   getSite: () => get<SiteSettings>("/site"),
   saveSite: (input: SiteSettingsInput) => put<SiteSettings>("/site", input),

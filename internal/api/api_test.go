@@ -708,6 +708,15 @@ func TestMediaQuota(t *testing.T) {
 	if got := bob.upload("b.png", img, "Bの画像", nil); got != http.StatusCreated {
 		t.Errorf("other site's upload = %d, want 201", got)
 	}
+	var storage struct{ UsedBytes, QuotaBytes int64 }
+	alice.mustDo(http.MethodGet, "/api/media/storage", nil, &storage, http.StatusOK)
+	if storage.UsedBytes != int64(2*len(img)) || storage.QuotaBytes != int64(2*len(img)) {
+		t.Errorf("A's storage = %+v, want 2 images of a 2-image quota", storage)
+	}
+	bob.mustDo(http.MethodGet, "/api/media/storage", nil, &storage, http.StatusOK)
+	if storage.UsedBytes != int64(len(img)) {
+		t.Errorf("B's storage = %+v, want only B's image", storage)
+	}
 	// Deleting an image frees its space.
 	alice.mustDo(http.MethodDelete, fmt.Sprintf("/api/media/%d", first.ID), nil, nil, http.StatusNoContent)
 	if got := alice.upload("c.png", img, "3枚目", nil); got != http.StatusCreated {
@@ -780,6 +789,7 @@ func TestTenantIsolation(t *testing.T) {
 		{http.MethodDelete, fmt.Sprintf("/api/tags/%d", bTag.ID), nil},
 		{http.MethodDelete, fmt.Sprintf("/api/media/%d", bMedia.ID), nil},
 		{http.MethodGet, fmt.Sprintf("/api/media/%d/file", bMedia.ID), nil},
+		{http.MethodGet, fmt.Sprintf("/api/media/%d/usage", bMedia.ID), nil},
 		{http.MethodPatch, fmt.Sprintf("/api/media/%d", bMedia.ID), map[string]any{"altText": "x"}},
 	}
 	for _, n := range notFound {
@@ -2007,5 +2017,42 @@ func TestDiscardChanges(t *testing.T) {
 	alice.mustDo(http.MethodPost, path(live), nil, &d, http.StatusOK)
 	if d.Revision.ID != rev {
 		t.Errorf("discarding again made revision %d, want to keep %d", d.Revision.ID, rev)
+	}
+}
+
+// TestMediaUsage lists where an image is shown.
+func TestMediaUsage(t *testing.T) {
+	e := newEnv(t)
+	alice := e.login("alice@example.com")
+	var m mediaOut
+	if got := alice.upload("a.png", pngBytes(t), "店内", &m); got != http.StatusCreated {
+		t.Fatalf("upload = %d", got)
+	}
+	usage := func() (out struct {
+		Contents []struct {
+			ID    int64
+			Type  string
+			Title string
+		}
+		Logo bool
+	}) {
+		alice.mustDo(http.MethodGet, fmt.Sprintf("/api/media/%d/usage", m.ID), nil, &out, http.StatusOK)
+		return out
+	}
+	if u := usage(); len(u.Contents) != 0 || u.Logo {
+		t.Errorf("unused image: %+v", u)
+	}
+
+	withImage := fmt.Sprintf(`{"type":"doc","content":[{"type":"image","attrs":{"src":%q,"alt":"店内","mediaId":%d}}]}`, m.URL, m.ID)
+	page := alice.newContent("page", "会社概要", false)
+	alice.mustDo(http.MethodPut, fmt.Sprintf("/api/contents/%d/draft", page.ID), map[string]any{"title": "会社概要", "body": json.RawMessage(withImage)}, nil, http.StatusOK)
+	alice.newContent("post", "画像なし", false)
+	alice.mustDo(http.MethodPut, "/api/site", map[string]any{"name": "サイトA", "logoMediaId": m.ID, "menu": []any{}}, nil, http.StatusOK)
+	u := usage()
+	if len(u.Contents) != 1 || u.Contents[0].ID != page.ID || u.Contents[0].Type != "page" || u.Contents[0].Title != "会社概要" || !u.Logo {
+		t.Errorf("usage = %+v, want the page and the logo", u)
+	}
+	if got, _ := alice.errorCode(http.MethodGet, "/api/media/999999/usage", nil); got != http.StatusNotFound {
+		t.Errorf("usage of a missing image = %d, want 404", got)
 	}
 }
